@@ -10,7 +10,7 @@
 // 36个触摸引脚
 const int touchPins[36] = {
   22, 23, 24, 25, 26, 27, 28, 29, 30, 31,
-  32, 33, 34, 35, 36, 37, 38, 39, 40, 41,
+  32, 33, 34, 35, 36, 37, A4, 39, 40, 41,
   42, 43, 44, 45, 46, 47, 48, 49, 50, 51,
   52, 53, A0, A1, A2, A3
 };
@@ -28,15 +28,12 @@ unsigned long touchTime[36] = {0};
 
 const int debounce = 50;
 const int cmdDelay = 30;
-const unsigned long touchStartupIgnore = 500;
 
 unsigned long cmdDelayTime = 0;
-unsigned long touchStartupTime = 0;
 bool cmdPending = false;
 int pendingChannel = 0;
 bool isTouchTriggered = false;
 bool isStopCommand = false;
-bool touchScanReady = false;
 
 void write595(uint8_t dp, uint8_t cp, uint8_t lp, uint32_t d);
 void setOut(int g, int n, bool s);
@@ -62,15 +59,7 @@ void setup() {
 
   for (int i = 0; i < NUM_TOUCH; i++) {
     pinMode(touchPins[i], INPUT_PULLUP);
-
-    // Use each input's startup level as its initial state to avoid a false press.
-    bool pressed = (digitalRead(touchPins[i]) == LOW);
-    lastTouch[i] = pressed;
-    touchPress[i] = pressed;
-    touchTime[i] = millis();
   }
-
-  touchStartupTime = millis();
 
   write595(DATA1, CLOCK1, LATCH1, 0);
   write595(DATA2, CLOCK2, LATCH2, 0);
@@ -228,30 +217,15 @@ void handleCommand(const char *s) {
 }
 
 void checkTouch() {
-  unsigned long now = millis();
-
-  // Ignore touch transitions during startup while synchronizing input states.
-  if (!touchScanReady && now - touchStartupTime < touchStartupIgnore) {
-    for (int i = 0; i < NUM_TOUCH; i++) {
-      bool pressed = (digitalRead(touchPins[i]) == LOW);
-      lastTouch[i] = pressed;
-      touchPress[i] = pressed;
-      touchTime[i] = now;
-    }
-    return;
-  }
-
-  touchScanReady = true;
-
   for (int i = 0; i < NUM_TOUCH; i++) {
     int touchIndex = i + 1;
     bool r = (digitalRead(touchPins[i]) == LOW);
 
     if (r != lastTouch[i]) {
-      touchTime[i] = now;
+      touchTime[i] = millis();
     }
 
-    if (now - touchTime[i] > debounce) {
+    if (millis() - touchTime[i] > debounce) {
       if (r != touchPress[i]) {
         touchPress[i] = r;
 
