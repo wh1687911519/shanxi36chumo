@@ -28,8 +28,10 @@ unsigned long touchTime[36] = {0};
 
 const int debounce = 50;
 const int cmdDelay = 30;
+const unsigned long serialCommandTimeout = 50;
 
 unsigned long cmdDelayTime = 0;
+unsigned long serialRxLastByteTime = 0;
 bool cmdPending = false;
 int pendingChannel = 0;
 bool isTouchTriggered = false;
@@ -159,6 +161,9 @@ void stopAll() {
 void startPlay(int touch, bool fromTouch) {
   if (touch < 1 || touch > NUM_TOUCH) return;
 
+  // 串口指令等待执行时，避免触摸扫描覆盖待执行通道。
+  if (fromTouch && cmdPending && !isTouchTriggered) return;
+
   cmdPending = true;
   pendingChannel = touch;
   cmdDelayTime = millis();
@@ -177,11 +182,7 @@ void processSerial() {
   while (Serial.available()) {
     char c = Serial.read();
 
-    if (c == '\r') {
-      continue;
-    }
-
-    if (c == '\n') {
+    if (c == '\r' || c == '\n') {
       rxBuf[rxIndex] = '\0';
 
       if (rxIndex > 0) {
@@ -192,10 +193,18 @@ void processSerial() {
     } else {
       if (rxIndex < sizeof(rxBuf) - 1) {
         rxBuf[rxIndex++] = c;
+        serialRxLastByteTime = millis();
       } else {
         rxIndex = 0;
       }
     }
+  }
+
+  // 兼容发送端只发送 P17、没有附加回车换行的情况。
+  if (rxIndex > 0 && millis() - serialRxLastByteTime >= serialCommandTimeout) {
+    rxBuf[rxIndex] = '\0';
+    handleCommand(rxBuf);
+    rxIndex = 0;
   }
 }
 
